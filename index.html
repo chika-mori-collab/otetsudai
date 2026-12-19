@@ -1,0 +1,1802 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>お手伝いウォレット</title>
+  <!-- スマホホーム画面追加（PWA風）設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="お手伝い">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f43f5e">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Rounded Mplus for friendly kids-app feel) -->
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+  <!-- Tone.js for Sound Effects -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <style>
+    body {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background-color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .theme-pink { background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%); }
+    .theme-blue { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+    .theme-mint { background: linear-gradient(135deg, #10b981 0%, #047857 100%); }
+    .theme-orange { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); }
+    .theme-purple { background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); }
+    .scratch-container {
+      position: relative;
+      width: 100%;
+      height: 180px;
+      border-radius: 1rem;
+      overflow: hidden;
+      border: 4px dashed #fbbf24;
+      background: #fef08a;
+    }
+    #scratchCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+    /* Confetti Animation */
+    .confetti {
+      position: fixed;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      z-index: 9999;
+      animation: fall 2.5s linear forwards;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    /* Popup Bounce */
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      70% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+    /* Mini Game Animations */
+    @keyframes bob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    .animate-bob {
+      animation: bob 0.6s ease-in-out infinite;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px) rotate(-4deg); }
+      75% { transform: translateX(6px) rotate(4deg); }
+    }
+    .animate-shake {
+      animation: shake 0.25s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-24">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-100 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-3 py-1.5 rounded-full">
+        保存先: 端末内
+      </span>
+      <button id="parentModeBtn" onclick="toggleParentMode()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 text-xs font-bold px-3 py-1.5 rounded-full active:scale-95 transition">
+        🔒 おやモード
+      </button>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button onclick="exportBackup()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold px-2.5 py-1.5 rounded-full shadow-sm active:scale-95 transition">
+        保存
+      </button>
+      <button onclick="triggerImportBackup()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold px-2.5 py-1.5 rounded-full shadow-sm active:scale-95 transition">
+        復元
+      </button>
+    </div>
+    <input type="file" id="importBackupInput" accept="application/json" class="hidden" onchange="importBackup(event)">
+  </header>
+
+  <!-- Profile Switcher Bar (兄弟姉妹の切り替え) -->
+  <div class="bg-white/95 border-b border-slate-100 px-4 py-2.5 overflow-x-auto">
+    <div id="profileBar" class="max-w-md mx-auto flex items-center gap-2.5"></div>
+  </div>
+
+  <!-- Main Content Area -->
+  <main class="max-w-md mx-auto p-4">
+
+    <!-- ==================== TAB 1: HOME ==================== -->
+    <section id="tab-home" class="space-y-4">
+      <!-- Wallet Card -->
+      <div id="walletCard" class="theme-pink text-white rounded-3xl p-6 shadow-lg shadow-rose-200 relative overflow-hidden transition-all duration-300">
+        <div class="absolute -right-8 -top-8 w-36 h-36 bg-white/10 rounded-full"></div>
+        <div class="flex justify-between items-start relative z-10 gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <button onclick="triggerPhotoUpload()" title="写真をかえる" class="relative w-14 h-14 rounded-full overflow-hidden bg-white/25 border-2 border-white shadow-md flex items-center justify-center text-3xl shrink-0 active:scale-95 transition">
+              <span id="walletAvatarDisplay" class="w-full h-full flex items-center justify-center"></span>
+              <span class="absolute bottom-0 right-0 bg-slate-900/75 text-white text-[10px] px-1.5 py-0.5 rounded-tl-lg">📷</span>
+            </button>
+            <div class="min-w-0">
+              <button onclick="editOwnerName()" class="flex items-center gap-1.5 text-left active:opacity-80 transition">
+                <span id="walletOwnerDisplay" class="text-lg font-extrabold truncate">おねえちゃんのウォレット</span>
+                <span class="text-xs opacity-80">✏️</span>
+              </button>
+              <div class="text-xs font-bold text-white/85 mt-0.5">
+                累計 <span id="homeTotalCount">0</span> 回がんばったよ
+              </div>
+              <!-- テーマカラー切り替えドット -->
+              <div class="flex items-center gap-1.5 mt-2">
+                <button onclick="setProfileTheme('pink')" title="ピンク" class="w-5 h-5 rounded-full bg-rose-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
+                <button onclick="setProfileTheme('blue')" title="ブルー" class="w-5 h-5 rounded-full bg-blue-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
+                <button onclick="setProfileTheme('mint')" title="ミント" class="w-5 h-5 rounded-full bg-emerald-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
+                <button onclick="setProfileTheme('orange')" title="オレンジ" class="w-5 h-5 rounded-full bg-amber-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
+                <button onclick="setProfileTheme('purple')" title="パープル" class="w-5 h-5 rounded-full bg-violet-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
+                <button onclick="deleteActiveProfile()" title="プロフィールを削除" class="ml-1 bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold px-2 py-0.5 rounded-full transition">🗑️ 削除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 非表示の写真アップロード用 input -->
+        <input type="file" id="profilePhotoInput" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)">
+        <div class="mt-4 relative z-10 flex items-end justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-white/85 mb-0.5">ポイント残高</div>
+            <div class="text-5xl font-extrabold tracking-tight leading-none">
+              <span id="homePoints">0</span> <span class="text-2xl font-bold">pt</span>
+            </div>
+          </div>
+          <div class="bg-white/20 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-center shrink-0">
+            <div class="text-[10px] font-bold text-white/85">きょうのがんばり</div>
+            <div class="text-lg font-extrabold leading-tight"><span id="homeTodayCount">0</span> 回</div>
+          </div>
+        </div>
+
+        <!-- Scratch Progress -->
+        <div class="mt-6 bg-black/15 rounded-2xl p-3 relative z-10">
+          <div class="flex justify-between text-xs font-bold mb-1.5">
+            <span>🎫 次のスクラッチまで</span>
+            <span>あと <span id="homeNextScratch">5</span> 回！</span>
+          </div>
+          <div class="w-full h-2.5 bg-white/25 rounded-full overflow-hidden">
+            <div id="homeScratchBar" class="h-full bg-amber-300 rounded-full transition-all duration-500" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pinned Goal Banner -->
+      <div id="pinnedGoalCard" class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+        <div class="flex items-center gap-3">
+          <div class="text-2xl">🎯</div>
+          <div>
+            <div class="text-[11px] font-bold text-amber-700">いまの目標</div>
+            <div class="text-sm font-extrabold text-slate-800" id="pinnedGoalTitle">目標が設定されていません</div>
+            <div class="text-xs font-bold text-rose-600 mt-0.5" id="pinnedGoalRemaining"></div>
+          </div>
+        </div>
+        <button onclick="switchTab('rewards')" class="text-xs font-bold bg-white border border-amber-200 text-amber-700 px-3 py-1.5 rounded-xl">
+          えらぶ
+        </button>
+      </div>
+
+      <!-- Scratch Ticket Status -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex items-center justify-between cursor-pointer active:scale-[0.99] transition" onclick="switchTab('scratch')">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-sky-50 flex items-center justify-center text-2xl">🎫</div>
+          <div>
+            <div class="font-extrabold text-sky-600 text-sm">スクラッチチケット</div>
+            <div class="text-xs text-slate-500">お手伝い5回ごとに1枚もらえるよ</div>
+          </div>
+        </div>
+        <div class="bg-rose-50 text-rose-600 font-extrabold px-3.5 py-1.5 rounded-full text-sm">
+          <span id="homeTickets">0</span>枚
+        </div>
+      </div>
+
+      <!-- Quick Action Grid -->
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="switchTab('chores')" class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex flex-col items-center gap-2 active:scale-95 transition">
+          <div class="w-14 h-14 rounded-full bg-rose-50 flex items-center justify-center text-3xl">🧹</div>
+          <span class="font-extrabold text-sky-600 text-sm">ポイントを貯める</span>
+        </button>
+        <button onclick="switchTab('rewards')" class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex flex-col items-center gap-2 active:scale-95 transition">
+          <div class="w-14 h-14 rounded-full bg-amber-50 flex items-center justify-center text-3xl">🎁</div>
+          <span class="font-extrabold text-sky-600 text-sm">ご褒美と交換</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: CHORES ==================== -->
+    <section id="tab-chores" class="hidden space-y-4">
+      <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+        <div class="flex justify-between items-center mb-1">
+          <h2 class="text-xl font-extrabold">やること一覧</h2>
+          <button onclick="openChoreModal()" class="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-1.5 rounded-full">+ 追加</button>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">「完了」でポイント加算＆累計カウント。パパ・ママの褒めボイスが鳴るよ！</p>
+        <!-- カテゴリ絞り込みボタン -->
+        <div id="choreCategoryFilter" class="flex gap-2 mb-4 overflow-x-auto pb-1">
+          <button onclick="setChoreFilter('all')" data-cat="all" class="cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-800 text-white transition">すべて</button>
+          <button onclick="setChoreFilter('chore')" data-cat="chore" class="cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 transition">🧹 お手伝い</button>
+          <button onclick="setChoreFilter('lesson')" data-cat="lesson" class="cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 transition">🎒 習い事</button>
+        </div>
+
+        <!-- 親子向けポイント配分のめやす（折りたたみ） -->
+        <details class="mb-4 bg-amber-50/80 border border-amber-200 rounded-2xl p-3 text-xs text-slate-700">
+          <summary class="font-extrabold text-amber-800 cursor-pointer flex items-center justify-between list-none">
+            <span>💡 ポイント配分のめやす（おうちのかたへ）</span>
+            <span class="text-[10px] bg-white border border-amber-200 px-2 py-0.5 rounded-full">ひらく</span>
+          </summary>
+          <div class="mt-3 space-y-2 leading-relaxed border-t border-amber-200/70 pt-2.5">
+            <div>
+              <span class="font-extrabold text-rose-600">・1〜5 pt（すぐ終わること・あたりまえ）</span><br>
+              靴そろえ、食器さげ、宿題を出すなど。「やったよ！」の記録＆スクラッチ集め用に。
+            </div>
+            <div>
+              <span class="font-extrabold text-rose-600">・10〜15 pt（ちょっと頑張るお手伝い）</span><br>
+              お風呂そうじ、ゴミ出し、洗濯物たたみなど。
+            </div>
+            <div>
+              <span class="font-extrabold text-rose-600">・10〜20 pt（毎日の習い事・継続）</span><br>
+              毎日あるものは低めにし、テスト合格や発表会など「特別ながんばり」だけ 30〜50 pt にすると長続きします。
+            </div>
+            <div class="bg-white/80 rounded-xl p-2 mt-2 text-[11px] text-slate-600">
+              <b>ご褒美とのバランス例（1日20〜30 pt 目安）</b><br>
+              100 pt＝3〜4日分 ／ 200 pt＝1週間分 ／ 300 pt＝10日〜2週間分
+            </div>
+          </div>
+        </details>
+
+        <div id="choresList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SCRATCH ==================== -->
+    <section id="tab-scratch" class="hidden space-y-4">
+      <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+        <div class="flex justify-between items-center mb-2">
+          <h2 class="text-xl font-extrabold">🎫 チケットでチャレンジ</h2>
+          <span class="text-xs font-extrabold bg-rose-50 text-rose-600 px-3 py-1 rounded-full">残り <span id="scratchTicketCount">0</span> 枚</span>
+        </div>
+
+        <!-- モード切り替え（スクラッチ / ミニゲーム） -->
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl mb-4">
+          <button id="modeBtnScratch" onclick="setDrawMode('scratch')" class="py-2 rounded-xl text-xs font-extrabold bg-white text-rose-600 shadow-sm transition">
+            🪙 スクラッチ
+          </button>
+          <button id="modeBtnGame" onclick="setDrawMode('game')" class="py-2 rounded-xl text-xs font-extrabold text-slate-500 transition">
+            🎮 ミニゲーム
+          </button>
+        </div>
+
+        <!-- スクラッチ本体 -->
+        <div id="drawScratchArea">
+          <p class="text-xs text-slate-500 mb-3">指で銀色部分をこすってボーナスを出そう！</p>
+          <div class="scratch-container flex items-center justify-center mb-4">
+            <div class="text-center">
+              <div class="text-sm font-bold text-amber-800">あたり！</div>
+              <div class="text-5xl font-extrabold text-rose-600"><span id="scratchPrizeText">?</span> <span class="text-2xl">pt</span></div>
+            </div>
+            <canvas id="scratchCanvas"></canvas>
+          </div>
+          <div class="grid grid-cols-2 gap-3 mb-5">
+            <button id="btnStartScratch" onclick="startScratch()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-2xl text-sm active:scale-95 transition">
+              1枚使う
+            </button>
+            <button id="btnClaimScratch" onclick="claimScratch()" disabled class="bg-rose-300 text-white font-bold py-3.5 rounded-2xl text-sm transition disabled:opacity-60">
+              結果を確定
+            </button>
+          </div>
+        </div>
+
+        <!-- ミニゲーム抽選本体（ネコちゃんの魚つり） -->
+        <div id="drawGameArea" class="hidden">
+          <p class="text-xs text-slate-500 mb-3">ネコちゃんが魚をつり上げたら当たり！キラキラ光ったら大当たりチャンス！</p>
+          <div id="miniGameStage" class="relative w-full h-44 rounded-2xl overflow-hidden border-4 border-sky-200 bg-gradient-to-b from-sky-100 to-blue-200 flex flex-col items-center justify-center mb-4 transition-all duration-300">
+            <div id="gameStatusBadge" class="absolute top-2.5 bg-white/90 text-sky-700 text-[11px] font-extrabold px-3 py-1 rounded-full shadow-sm">
+              チケット1枚でスタート！
+            </div>
+            <div id="gameCharacter" class="text-6xl select-none transition-transform duration-300">🐱</div>
+            <div id="gameSubText" class="text-xs font-extrabold text-sky-800 mt-2">つりざおを準備中…</div>
+          </div>
+          <button id="btnPlayMiniGame" onclick="startMiniGame()" class="w-full bg-gradient-to-r from-sky-500 to-indigo-500 hover:opacity-95 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md active:scale-95 transition mb-5">
+            🎣 1枚使ってチャレンジ！
+          </button>
+        </div>
+
+        <div class="text-xs font-bold text-slate-600 mb-2">当たり確率（合計 100%）</div>
+        <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+          <div class="border border-slate-100 bg-slate-50 rounded-xl p-2 flex justify-between"><span class="text-rose-600">5 pt</span><span>60%</span></div>
+          <div class="border border-slate-100 bg-slate-50 rounded-xl p-2 flex justify-between"><span class="text-rose-600">10 pt</span><span>10%</span></div>
+          <div class="border border-slate-100 bg-slate-50 rounded-xl p-2 flex justify-between"><span class="text-rose-600">20 pt</span><span>10%</span></div>
+          <div class="border border-slate-100 bg-slate-50 rounded-xl p-2 flex justify-between"><span class="text-rose-600">30 pt</span><span>10%</span></div>
+          <div class="border border-slate-100 bg-slate-50 rounded-xl p-2 flex justify-between"><span class="text-rose-600">40 pt</span><span>5%</span></div>
+          <div class="border border-slate-100 bg-slate-50 rounded-xl p-2 flex justify-between"><span class="text-rose-600">50 pt</span><span>5%</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: REWARDS ==================== -->
+    <section id="tab-rewards" class="hidden space-y-4">
+      <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+        <div class="flex justify-between items-center mb-1">
+          <h2 class="text-xl font-extrabold">🎁 ご褒美と交換</h2>
+          <button onclick="openRewardModal()" class="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-1.5 rounded-full">+ 追加</button>
+        </div>
+        <p class="text-xs text-slate-500 mb-4">現在の残高: <span class="font-extrabold text-slate-800" id="rewardsPoints">0</span> pt</p>
+        <div id="rewardsList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: HISTORY & VOICE ==================== -->
+    <section id="tab-history" class="hidden space-y-4">
+      <!-- Voice Recorder Card -->
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-3xl p-5 border border-indigo-100 shadow-sm">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="text-xl">🎙️</span>
+          <h2 class="text-lg font-extrabold text-indigo-900">パパ・ママの褒めボイス</h2>
+        </div>
+        <p class="text-xs text-indigo-700/80 mb-4">お手伝い完了時やスクラッチ大当たり時に再生される声を録音できます（最大10秒）。</p>
+
+        <div class="space-y-3">
+          <!-- Chore Praise Voice -->
+          <div class="bg-white rounded-2xl p-3 border border-indigo-100 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-extrabold text-slate-800">お手伝い完了のとき</div>
+              <div class="text-[11px] text-slate-500" id="voiceStatusChore">未録音（効果音が鳴ります）</div>
+            </div>
+            <div class="flex gap-1.5">
+              <button id="recBtnChore" onclick="toggleRecording('chore')" class="bg-rose-500 text-white text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition">
+                録音
+              </button>
+              <button onclick="playVoice('chore')" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition">
+                ▶
+              </button>
+            </div>
+          </div>
+
+          <!-- Jackpot Praise Voice -->
+          <div class="bg-white rounded-2xl p-3 border border-indigo-100 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-extrabold text-slate-800">大当たり（30pt以上）のとき</div>
+              <div class="text-[11px] text-slate-500" id="voiceStatusJackpot">未録音（効果音が鳴ります）</div>
+            </div>
+            <div class="flex gap-1.5">
+              <button id="recBtnJackpot" onclick="toggleRecording('jackpot')" class="bg-rose-500 text-white text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition">
+                録音
+              </button>
+              <button onclick="playVoice('jackpot')" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition">
+                ▶
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stamp Calendar -->
+      <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="text-lg font-extrabold">📅 きょうのスタンプ</h2>
+          <span id="calendarMonthLabel" class="text-xs font-extrabold bg-amber-50 text-amber-700 px-3 py-1 rounded-full"></span>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1">
+          <div class="text-rose-400">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-sky-400">土</div>
+        </div>
+        <div id="stampCalendarGrid" class="grid grid-cols-7 gap-1"></div>
+      </div>
+
+      <!-- History List -->
+      <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+        <h2 class="text-lg font-extrabold mb-3">🕒 履歴（がんばりノート）</h2>
+        <div id="historyList" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-100 z-40 px-2 pb-safe">
+    <div class="max-w-md mx-auto grid grid-cols-5 py-2">
+      <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center gap-0.5 text-rose-600">
+        <span class="text-2xl">🏠</span>
+        <span class="text-[10px] font-bold">ホーム</span>
+      </button>
+      <button onclick="switchTab('chores')" data-tab="chores" class="nav-btn flex flex-col items-center gap-0.5 text-slate-400">
+        <span class="text-2xl">🧹</span>
+        <span class="text-[10px] font-bold">お手伝い</span>
+      </button>
+      <button onclick="switchTab('scratch')" data-tab="scratch" class="nav-btn flex flex-col items-center gap-0.5 text-slate-400">
+        <span class="text-2xl">🎫</span>
+        <span class="text-[10px] font-bold">スクラッチ</span>
+      </button>
+      <button onclick="switchTab('rewards')" data-tab="rewards" class="nav-btn flex flex-col items-center gap-0.5 text-slate-400">
+        <span class="text-2xl">🎁</span>
+        <span class="text-[10px] font-bold">ご褒美</span>
+      </button>
+      <button onclick="switchTab('history')" data-tab="history" class="nav-btn flex flex-col items-center gap-0.5 text-slate-400">
+        <span class="text-2xl">🕒</span>
+        <span class="text-[10px] font-bold">履歴</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== CELEBRATION / MESSAGE MODAL ==================== -->
+  <div id="celebrateModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-6 max-w-xs w-full text-center shadow-2xl pop-in">
+      <div id="celebrateEmoji" class="text-6xl mb-2">🎉</div>
+      <div id="celebrateTitle" class="text-xl font-extrabold text-rose-600 mb-1">すごいね！</div>
+      <div id="celebrateMessage" class="text-sm font-bold text-slate-700 leading-relaxed mb-4">お手伝いありがとう！</div>
+      <div id="celebrateSub" class="text-xs font-bold text-amber-600 bg-amber-50 rounded-xl py-2 px-3 mb-4 hidden"></div>
+      <button id="celebrateBtn" onclick="closeCelebrateModal()" class="w-full bg-rose-600 text-white font-extrabold py-3 rounded-2xl shadow-md active:scale-95 transition">
+        やったー！
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== SIMPLE EDIT MODAL (CHORE / REWARD) ==================== -->
+  <div id="editModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-xs w-full shadow-xl">
+      <h3 id="editModalTitle" class="text-lg font-extrabold mb-3">追加</h3>
+      <select id="editCategoryInput" class="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold mb-3 bg-white focus:outline-none focus:border-rose-400">
+        <option value="chore">🧹 お手伝い</option>
+        <option value="lesson">🎒 習い事</option>
+      </select>
+      <input type="text" id="editNameInput" placeholder="なまえ" class="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold mb-3 focus:outline-none focus:border-rose-400">
+      <input type="number" id="editPointsInput" placeholder="ポイント" class="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold mb-3 focus:outline-none focus:border-rose-400">
+      <input type="text" id="editMsgInput" placeholder="褒めメッセージ（例：ピカピカだね！）" class="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold mb-4 focus:outline-none focus:border-rose-400">
+      <div class="flex gap-2">
+        <button onclick="closeEditModal()" class="flex-1 bg-slate-100 text-slate-600 font-bold py-2.5 rounded-xl text-sm">キャンセル</button>
+        <button onclick="saveEditModal()" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm">ほぞん</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PARENT MODE LOCK MODAL ==================== -->
+  <div id="parentLockModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-xs w-full shadow-2xl text-center pop-in">
+      <div class="text-4xl mb-1">🔒</div>
+      <h3 class="text-lg font-extrabold text-slate-800 mb-1">おやモード（大人かくにん）</h3>
+      <p class="text-xs text-slate-500 mb-3">下のけいさんの答えを入力してね</p>
+      <div id="parentQuizText" class="text-2xl font-extrabold text-rose-600 bg-rose-50 rounded-2xl py-3 mb-3"></div>
+      <input type="number" id="parentQuizInput" inputmode="numeric" placeholder="こたえ" class="w-full border-2 border-slate-200 rounded-xl px-3 py-2.5 text-center text-lg font-extrabold mb-4 focus:outline-none focus:border-rose-400" onkeydown="if(event.key==='Enter') submitParentModeQuiz()">
+      <div class="flex gap-2">
+        <button onclick="closeParentLockModal()" class="flex-1 bg-slate-100 text-slate-600 font-bold py-2.5 rounded-xl text-sm">キャンセル</button>
+        <button onclick="submitParentModeQuiz()" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm active:scale-95 transition">かいじょ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PROFILE ADD / EDIT MODAL ==================== -->
+  <div id="profileModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-xs w-full shadow-2xl pop-in">
+      <h3 id="profileModalTitle" class="text-lg font-extrabold text-slate-800 mb-3">お子さんを追加</h3>
+      <input type="text" id="profileNameInput" placeholder="なまえ（例：いもうと）" class="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold mb-4 focus:outline-none focus:border-rose-400" onkeydown="if(event.key==='Enter') saveProfileModal()">
+      <div class="flex gap-2">
+        <button onclick="closeProfileModal()" class="flex-1 bg-slate-100 text-slate-600 font-bold py-2.5 rounded-xl text-sm">キャンセル</button>
+        <button onclick="saveProfileModal()" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm active:scale-95 transition">ほぞん</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DELETE PROFILE CONFIRM MODAL ==================== -->
+  <div id="deleteProfileModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-xs w-full shadow-2xl text-center pop-in">
+      <div class="text-4xl mb-1">🗑️</div>
+      <h3 class="text-lg font-extrabold text-slate-800 mb-1">プロフィールを削除</h3>
+      <p id="deleteProfileText" class="text-xs text-slate-600 mb-4 leading-relaxed"></p>
+      <div class="flex gap-2">
+        <button onclick="closeDeleteProfileModal()" class="flex-1 bg-slate-100 text-slate-600 font-bold py-2.5 rounded-xl text-sm">キャンセル</button>
+        <button onclick="confirmDeleteActiveProfile()" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm active:scale-95 transition">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== UNDO HISTORY CONFIRM MODAL ==================== -->
+  <div id="undoHistoryModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-xs w-full shadow-2xl text-center pop-in">
+      <div class="text-4xl mb-1">↩️</div>
+      <h3 class="text-lg font-extrabold text-slate-800 mb-1">履歴をとりけし</h3>
+      <p id="undoHistoryText" class="text-xs text-slate-600 mb-4 leading-relaxed"></p>
+      <div class="flex gap-2">
+        <button onclick="closeUndoHistoryModal()" class="flex-1 bg-slate-100 text-slate-600 font-bold py-2.5 rounded-xl text-sm">キャンセル</button>
+        <button onclick="confirmUndoHistoryItem()" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm active:scale-95 transition">とりけす</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== STATE & DEFAULT DATA ====================
+    const STORAGE_KEY = 'otetsudai_wallet_v3';
+    const DEFAULT_PROFILES = [
+      { id: 'p1', name: 'おねえちゃん', emoji: '👧', theme: 'pink', points: 215, totalCount: 0, tickets: 1, pinnedRewardId: 4, history: [] },
+      { id: 'p2', name: 'おとうと', emoji: '👦', theme: 'blue', points: 0, totalCount: 0, tickets: 0, pinnedRewardId: null, history: [] }
+    ];
+    const DEFAULT_STATE = {
+      activeProfileId: 'p1',
+      profiles: DEFAULT_PROFILES,
+      chores: [
+        { id: 1, category: 'chore', name: 'お風呂そうじ', points: 15, message: 'ピカピカになったね！気持ちいい〜ありがとう！' },
+        { id: 2, category: 'chore', name: '靴そろえ', points: 5, message: '玄関がすっきりしたね！今日もかっこいい！' },
+        { id: 3, category: 'chore', name: '食器かたづけ', points: 10, message: 'すごく助かったよ！ありがとう！' },
+        { id: 4, category: 'chore', name: '洗濯物たたみ', points: 40, message: 'おおきなお手伝い！ほんとうに助かる〜！' },
+        { id: 5, category: 'chore', name: 'ゴミ出し', points: 10, message: '重いのに運んでくれてありがとう！' },
+        { id: 6, category: 'lesson', name: '習い事の練習（15分）', points: 20, message: 'コツコツ練習えらいね！どんどん上手になるよ！' },
+        { id: 7, category: 'lesson', name: '習い事へ行ったよ', points: 15, message: '今日もがんばってきたね！おつかれさま！' }
+      ],
+      rewards: [
+        { id: 1, name: 'お菓子 (200円まで)', points: 200 },
+        { id: 2, name: 'ゲーム30分', points: 100 },
+        { id: 3, name: '晩ご飯リクエスト', points: 200 },
+        { id: 4, name: 'クレーンゲーム1回', points: 300 },
+        { id: 5, name: 'おこづかい (100円)', points: 300 }
+      ],
+      voices: {
+        chore: null,
+        jackpot: null
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.profiles) || parsed.profiles.length === 0) {
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+        return {
+          ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+          ...parsed,
+          voices: { ...DEFAULT_STATE.voices, ...(parsed.voices || {}) }
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        return true;
+      } catch (e) {
+        console.warn('saveState failed', e);
+        showCelebrate('⚠️', '保存できませんでした', '端末の保存容量がいっぱいの可能性があります。写真や録音ボイスを減らすか、「保存」からバックアップを取ってください。', '', 'OK');
+        return false;
+      }
+    }
+
+    function getActiveProfile() {
+      let p = state.profiles.find(x => x.id === state.activeProfileId);
+      if (!p) {
+        p = state.profiles[0];
+        state.activeProfileId = p.id;
+      }
+      if (!Array.isArray(p.history)) p.history = [];
+      if (!p.theme) p.theme = 'pink';
+      return p;
+    }
+
+    function getTodayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    let state = loadState();
+    let currentScratchPrize = null;
+    let isScratchActive = false;
+    let isDrawing = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordingType = null;
+    let recordingTimer = null;
+    let editContext = null; // { type: 'chore'|'reward', id: number|null }
+    let currentChoreFilter = 'all';
+    let currentDrawMode = 'scratch';
+    let isMiniGameRunning = false;
+    let isParentMode = false;
+    let lastChoreTapAt = 0;
+    let parentQuizAnswer = 0;
+    let profileModalMode = 'add'; // 'add' | 'edit'
+    let pendingUndoIndex = null;
+    let scratchMoves = 0;
+
+    // ==================== PARENT MODE ====================
+    function toggleParentMode() {
+      if (isParentMode) {
+        isParentMode = false;
+        renderParentModeUI();
+        renderHistory();
+        return;
+      }
+      const a = Math.floor(Math.random() * 5) + 4;
+      const b = Math.floor(Math.random() * 5) + 3;
+      parentQuizAnswer = a + b;
+      const quizText = document.getElementById('parentQuizText');
+      const quizInput = document.getElementById('parentQuizInput');
+      const modal = document.getElementById('parentLockModal');
+      if (quizText) quizText.textContent = `${a} ＋ ${b} ＝ ？`;
+      if (quizInput) quizInput.value = '';
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => { if (quizInput) quizInput.focus(); }, 100);
+      }
+    }
+
+    function closeParentLockModal() {
+      const modal = document.getElementById('parentLockModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function submitParentModeQuiz() {
+      const quizInput = document.getElementById('parentQuizInput');
+      const val = parseInt((quizInput ? quizInput.value : '').trim(), 10);
+      closeParentLockModal();
+      if (val === parentQuizAnswer) {
+        isParentMode = true;
+        renderParentModeUI();
+        renderHistory();
+        const parentBtnMsgs = [
+          'おつかれさまです！',
+          '了解しました',
+          '今日も一日ご苦労さま',
+          'いざ、管理タイム',
+          '大人の特権、発動',
+          'コーヒーでもどうぞ☕'
+        ];
+        const btnText = parentBtnMsgs[Math.floor(Math.random() * parentBtnMsgs.length)];
+        showCelebrate('🔓', 'おやモードON', '追加・編集・削除・履歴のとりけしができるようになりました。', '', btnText);
+      } else {
+        showCelebrate('🔒', 'ちがいます', 'おうちの人に聞いてもらってね！', '', 'OK');
+      }
+    }
+
+    function requireParentMode() {
+      if (!isParentMode) {
+        showCelebrate('🔒', 'おやモードがロック中', '上の「🔒 おやモード」から大人かくにんをしてね。', '', 'OK');
+        return false;
+      }
+      return true;
+    }
+
+    function renderParentModeUI() {
+      const btn = document.getElementById('parentModeBtn');
+      if (btn) {
+        btn.textContent = isParentMode ? '🔓 おやモード中' : '🔒 おやモード';
+        btn.className = isParentMode
+          ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 text-xs font-bold px-3 py-1.5 rounded-full active:scale-95 transition'
+          : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 text-xs font-bold px-3 py-1.5 rounded-full active:scale-95 transition';
+      }
+    }
+
+    // ==================== CATEGORY & DRAW MODE ====================
+    function setChoreFilter(cat) {
+      currentChoreFilter = cat;
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        const active = btn.dataset.cat === cat;
+        btn.className = active
+          ? 'cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-800 text-white transition'
+          : 'cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 transition';
+      });
+      renderChores();
+    }
+
+    function setDrawMode(mode) {
+      currentDrawMode = mode;
+      const isScratch = mode === 'scratch';
+      document.getElementById('drawScratchArea').classList.toggle('hidden', !isScratch);
+      document.getElementById('drawGameArea').classList.toggle('hidden', isScratch);
+      document.getElementById('modeBtnScratch').className = isScratch
+        ? 'py-2 rounded-xl text-xs font-extrabold bg-white text-rose-600 shadow-sm transition'
+        : 'py-2 rounded-xl text-xs font-extrabold text-slate-500 transition';
+      document.getElementById('modeBtnGame').className = !isScratch
+        ? 'py-2 rounded-xl text-xs font-extrabold bg-white text-sky-600 shadow-sm transition'
+        : 'py-2 rounded-xl text-xs font-extrabold text-slate-500 transition';
+      if (isScratch) initScratchCanvas();
+    }
+
+    // ==================== SOUND EFFECTS (Tone.js) ====================
+    function playChime() {
+      try {
+        if (Tone.context && Tone.context.state !== 'running') Tone.start();
+        const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        const now = Tone.now();
+        synth.triggerAttackRelease("C5", "8n", now);
+        synth.triggerAttackRelease("E5", "8n", now + 0.1);
+        synth.triggerAttackRelease("G5", "8n", now + 0.2);
+        synth.triggerAttackRelease("C6", "4n", now + 0.3);
+      } catch (e) {}
+    }
+
+    function playJackpotSound() {
+      try {
+        if (Tone.context && Tone.context.state !== 'running') Tone.start();
+        const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        const now = Tone.now();
+        synth.triggerAttackRelease(["C5","E5","G5"], "8n", now);
+        synth.triggerAttackRelease(["D5","F#5","A5"], "8n", now + 0.15);
+        synth.triggerAttackRelease(["E5","G#5","B5","E6"], "2n", now + 0.3);
+      } catch (e) {}
+    }
+
+    // ==================== VOICE RECORDING ====================
+    function stopRecordingUI(btn) {
+      if (recordingTimer) {
+        clearTimeout(recordingTimer);
+        recordingTimer = null;
+      }
+      if (btn) {
+        btn.textContent = '録音';
+        btn.classList.remove('animate-pulse', 'bg-slate-800');
+        btn.classList.add('bg-rose-500');
+      }
+    }
+
+    async function toggleRecording(type) {
+      if (!requireParentMode()) return;
+      const btn = document.getElementById(type === 'chore' ? 'recBtnChore' : 'recBtnJackpot');
+
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        stopRecordingUI(btn);
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        recordingType = type;
+
+        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+        mediaRecorder.onstop = () => {
+          stopRecordingUI(btn);
+          const blob = new Blob(audioChunks, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            state.voices[recordingType] = reader.result;
+            saveState();
+            renderVoiceStatus();
+          };
+          reader.readAsDataURL(blob);
+          stream.getTracks().forEach(track => track.stop());
+        };
+
+        mediaRecorder.start();
+        btn.textContent = '停止 ■';
+        btn.classList.remove('bg-rose-500');
+        btn.classList.add('animate-pulse', 'bg-slate-800');
+
+        // 容量オーバー防止のため最大10秒で自動停止
+        recordingTimer = setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+          }
+        }, 10000);
+      } catch (err) {
+        showCelebrate('🎤', 'マイクが使えません', 'ブラウザのマイク許可をオンにしてもう一度試してくださいね。', '', 'OK');
+      }
+    }
+
+    function playVoice(type) {
+      const dataUrl = state.voices[type];
+      if (dataUrl) {
+        const audio = new Audio(dataUrl);
+        audio.play().catch(() => {
+          type === 'jackpot' ? playJackpotSound() : playChime();
+        });
+      } else {
+        type === 'jackpot' ? playJackpotSound() : playChime();
+      }
+    }
+
+    function renderVoiceStatus() {
+      const choreEl = document.getElementById('voiceStatusChore');
+      const jackpotEl = document.getElementById('voiceStatusJackpot');
+      if (choreEl) choreEl.textContent = state.voices.chore ? '✅ 録音済み！（タップで試聴）' : '未録音（効果音が鳴ります）';
+      if (jackpotEl) jackpotEl.textContent = state.voices.jackpot ? '✅ 録音済み！（タップで試聴）' : '未録音（効果音が鳴ります）';
+    }
+
+    // ==================== NAVIGATION ====================
+    const TAB_ORDER = ['home', 'chores', 'scratch', 'rewards', 'history'];
+    let currentTab = 'home';
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      TAB_ORDER.forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-rose-600', active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+      renderAll();
+      if (tabName === 'scratch' && currentDrawMode === 'scratch') {
+        initScratchCanvas();
+      }
+    }
+
+    // 横スワイプでタブ切り替え（スクラッチ中や横スクロールバー・入力欄は除外）
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let swipeIgnored = false;
+    const mainArea = document.querySelector('main');
+    if (mainArea) {
+      mainArea.addEventListener('touchstart', (e) => {
+        const target = e.target;
+        swipeIgnored = !!target.closest('#scratchCanvas, input, select, textarea, #profileBar, #choreCategoryFilter');
+        swipeStartX = e.touches[0].clientX;
+        swipeStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      mainArea.addEventListener('touchend', (e) => {
+        if (swipeIgnored) return;
+        const dx = e.changedTouches[0].clientX - swipeStartX;
+        const dy = e.changedTouches[0].clientY - swipeStartY;
+        if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          const idx = TAB_ORDER.indexOf(currentTab);
+          if (dx < 0 && idx < TAB_ORDER.length - 1) {
+            switchTab(TAB_ORDER[idx + 1]);
+          } else if (dx > 0 && idx > 0) {
+            switchTab(TAB_ORDER[idx - 1]);
+          }
+        }
+      }, { passive: true });
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderAvatarHTML(p, sizeClass = 'w-5 h-5 text-xs') {
+      if (p.photo) {
+        return `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" class="${sizeClass} rounded-full object-cover border border-white/60 shrink-0">`;
+      }
+      return `<span class="inline-flex items-center justify-center ${sizeClass} rounded-full shrink-0">${escapeHtml(p.emoji)}</span>`;
+    }
+
+    function renderProfiles() {
+      const bar = document.getElementById('profileBar');
+      if (!bar) return;
+      const items = state.profiles.map(p => {
+        const active = p.id === state.activeProfileId;
+        return `
+          <button onclick="switchProfile('${escapeHtml(p.id)}')" class="shrink-0 flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full text-sm font-extrabold transition active:scale-95 ${
+            active
+              ? 'bg-rose-600 text-white shadow-md ring-2 ring-rose-200'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }">
+            ${renderAvatarHTML(p, 'w-7 h-7 text-base')}
+            <span>${escapeHtml(p.name)}</span>
+          </button>
+        `;
+      }).join('');
+      const addBtn = `
+        <button onclick="addProfile()" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border-2 border-dashed border-slate-300 text-slate-500 hover:bg-slate-50">
+          ＋ ついか
+        </button>
+      `;
+      bar.innerHTML = items + addBtn;
+    }
+
+    function resetScratchUI() {
+      isScratchActive = false;
+      currentScratchPrize = null;
+      scratchMoves = 0;
+      const prizeEl = document.getElementById('scratchPrizeText');
+      const claimBtn = document.getElementById('btnClaimScratch');
+      if (prizeEl) prizeEl.textContent = '?';
+      if (claimBtn) {
+        claimBtn.disabled = true;
+        claimBtn.classList.add('bg-rose-300');
+        claimBtn.classList.remove('bg-rose-600');
+      }
+    }
+
+    function switchProfile(id) {
+      if (isScratchActive && currentScratchPrize !== null) {
+        showCelebrate('🎫', 'スクラッチ途中です', '先に「結果を確定」を押してからプロフィールを切り替えてね！', '', 'OK');
+        return;
+      }
+      state.activeProfileId = id;
+      resetScratchUI();
+      saveState();
+      renderAll();
+      if (!document.getElementById('tab-scratch').classList.contains('hidden') && currentDrawMode === 'scratch') {
+        initScratchCanvas();
+      }
+    }
+
+    function addProfile() {
+      if (!requireParentMode()) return;
+      profileModalMode = 'add';
+      const titleEl = document.getElementById('profileModalTitle');
+      const inputEl = document.getElementById('profileNameInput');
+      const modal = document.getElementById('profileModal');
+      if (titleEl) titleEl.textContent = 'お子さんを追加';
+      if (inputEl) inputEl.value = '';
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => { if (inputEl) inputEl.focus(); }, 100);
+      }
+    }
+
+    function editOwnerName() {
+      if (!requireParentMode()) return;
+      const p = getActiveProfile();
+      profileModalMode = 'edit';
+      const titleEl = document.getElementById('profileModalTitle');
+      const inputEl = document.getElementById('profileNameInput');
+      const modal = document.getElementById('profileModal');
+      if (titleEl) titleEl.textContent = '名前をへんこう';
+      if (inputEl) inputEl.value = p.name;
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => { if (inputEl) inputEl.focus(); }, 100);
+      }
+    }
+
+    function closeProfileModal() {
+      const modal = document.getElementById('profileModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function saveProfileModal() {
+      const inputEl = document.getElementById('profileNameInput');
+      const name = (inputEl ? inputEl.value : '').trim();
+      if (!name) return;
+
+      if (profileModalMode === 'add') {
+        const emojis = ['👧', '👦', '🧒', '👶', '🐻', '🐱', '🐰'];
+        const themes = ['pink', 'blue', 'mint', 'orange', 'purple'];
+        const newProfile = {
+          id: 'p_' + Date.now(),
+          name: name,
+          emoji: emojis[state.profiles.length % emojis.length],
+          theme: themes[state.profiles.length % themes.length],
+          points: 0,
+          totalCount: 0,
+          tickets: 0,
+          pinnedRewardId: null,
+          history: []
+        };
+        state.profiles.push(newProfile);
+        state.activeProfileId = newProfile.id;
+      } else {
+        const p = getActiveProfile();
+        p.name = name;
+      }
+
+      saveState();
+      renderAll();
+      closeProfileModal();
+    }
+
+    function deleteActiveProfile() {
+      if (!requireParentMode()) return;
+      if (state.profiles.length <= 1) {
+        showCelebrate('⚠️', '削除できません', '最後の1人のプロフィールは消せません。', '', 'OK');
+        return;
+      }
+      const p = getActiveProfile();
+      const textEl = document.getElementById('deleteProfileText');
+      const modal = document.getElementById('deleteProfileModal');
+      if (textEl) textEl.textContent = `「${p.name}」のデータを削除しますか？この操作は元に戻せません。`;
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeDeleteProfileModal() {
+      const modal = document.getElementById('deleteProfileModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmDeleteActiveProfile() {
+      const p = getActiveProfile();
+      state.profiles = state.profiles.filter(x => x.id !== p.id);
+      state.activeProfileId = state.profiles[0].id;
+      saveState();
+      renderAll();
+      closeDeleteProfileModal();
+      showCelebrate('🗑️', '削除しました', `「${p.name}」のプロフィールを削除しました。`, '', 'OK');
+    }
+
+    function renderAll() {
+      const p = getActiveProfile();
+      renderProfiles();
+      renderParentModeUI();
+
+      // ウォレットカードの色・名前・写真・残高を反映
+      const walletCard = document.getElementById('walletCard');
+      if (walletCard) {
+        const theme = p.theme || 'pink';
+        walletCard.className = `theme-${theme} text-white rounded-3xl p-6 shadow-lg relative overflow-hidden transition-all duration-300`;
+      }
+      document.getElementById('walletOwnerDisplay').textContent = `${p.name}のウォレット`;
+      document.getElementById('walletAvatarDisplay').innerHTML = p.photo
+        ? `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover">`
+        : escapeHtml(p.emoji);
+      document.getElementById('homePoints').textContent = p.points;
+      document.getElementById('rewardsPoints').textContent = p.points;
+      document.getElementById('homeTotalCount').textContent = p.totalCount;
+      document.getElementById('homeTickets').textContent = p.tickets;
+      document.getElementById('scratchTicketCount').textContent = p.tickets;
+
+      // きょうのがんばり回数を集計
+      const todayKey = getTodayKey();
+      const todayLocale = new Date().toLocaleDateString('ja-JP');
+      const todayCount = (p.history || []).filter(h => {
+        if (h.delta <= 0) return false;
+        const isDraw = String(h.title).includes('スクラッチ') || String(h.title).includes('ミニゲーム');
+        if (isDraw) return false;
+        if (h.dateKey) return h.dateKey === todayKey;
+        return h.date && h.date.startsWith(todayLocale);
+      }).length;
+      const todayEl = document.getElementById('homeTodayCount');
+      if (todayEl) todayEl.textContent = todayCount;
+
+      // 次のスクラッチまでの進捗
+      const rem = 5 - (p.totalCount % 5);
+      const progressPct = ((p.totalCount % 5) / 5) * 100;
+      document.getElementById('homeNextScratch').textContent = rem;
+      document.getElementById('homeScratchBar').style.width = `${progressPct}%`;
+
+      // ピン留め中の目標
+      const pinned = state.rewards.find(r => r.id === p.pinnedRewardId);
+      if (pinned) {
+        document.getElementById('pinnedGoalTitle').textContent = pinned.name;
+        const diff = pinned.points - p.points;
+        document.getElementById('pinnedGoalRemaining').textContent = diff > 0
+          ? `あと ${diff} pt！`
+          : '🎉 交換できるよ！';
+      } else {
+        document.getElementById('pinnedGoalTitle').textContent = '目標が設定されていません';
+        document.getElementById('pinnedGoalRemaining').textContent = '';
+      }
+
+      renderChores();
+      renderRewards();
+      renderStampCalendar();
+      renderHistory();
+      renderVoiceStatus();
+    }
+
+    function renderStampCalendar() {
+      const p = getActiveProfile();
+      const grid = document.getElementById('stampCalendarGrid');
+      const label = document.getElementById('calendarMonthLabel');
+      if (!grid || !label) return;
+
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      label.textContent = `${year}年${month + 1}月`;
+
+      const stampedDays = new Set();
+      (p.history || []).forEach(h => {
+        if (h.delta <= 0) return;
+        const dk = h.dateKey || '';
+        if (dk.startsWith(`${year}-${String(month + 1).padStart(2, '0')}-`)) {
+          stampedDays.add(parseInt(dk.slice(8, 10), 10));
+        }
+      });
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayDate = now.getDate();
+
+      let html = '';
+      for (let i = 0; i < firstDay; i++) {
+        html += `<div class="h-10 rounded-xl"></div>`;
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const hasStamp = stampedDays.has(d);
+        const isToday = d === todayDate;
+        html += `
+          <div class="h-10 rounded-xl flex flex-col items-center justify-center text-[10px] font-bold border ${
+            hasStamp
+              ? 'bg-amber-50 border-amber-200 text-amber-800'
+              : isToday
+                ? 'bg-rose-50 border-rose-200 text-rose-600'
+                : 'bg-slate-50/50 border-slate-100 text-slate-400'
+          }">
+            <span class="leading-none">${d}</span>
+            <span class="text-xs leading-none mt-0.5">${hasStamp ? '🌟' : ''}</span>
+          </div>
+        `;
+      }
+      grid.innerHTML = html;
+    }
+
+    function renderRewards() {
+      const p = getActiveProfile();
+      const container = document.getElementById('rewardsList');
+      if (!container) return;
+      container.innerHTML = state.rewards.map(r => {
+        const canRedeem = p.points >= r.points;
+        const isPinned = p.pinnedRewardId === r.id;
+        return `
+          <div class="border border-slate-100 rounded-2xl p-4 bg-white shadow-sm">
+            <div class="flex justify-between items-center mb-3">
+              <div class="font-extrabold text-base flex items-center gap-1.5">
+                <span>🎁</span>${escapeHtml(r.name)}
+                ${isPinned ? '<span class="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">目標</span>' : ''}
+              </div>
+              <div class="font-extrabold text-rose-600">${r.points} pt</div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="redeemReward(${r.id})" ${canRedeem ? '' : 'disabled'} class="flex-1 font-bold py-2.5 rounded-full text-xs shadow-sm transition ${
+                canRedeem ? 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }">
+                交換する
+              </button>
+              <button onclick="pinReward(${r.id})" class="px-3 py-2.5 rounded-full border text-xs font-bold ${
+                isPinned ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-slate-200 text-slate-600'
+              }">🎯</button>
+              <button onclick="openRewardModal(${r.id})" class="px-3 py-2.5 rounded-full border border-slate-200 text-xs font-bold text-slate-600">編集</button>
+              <button onclick="deleteReward(${r.id})" class="px-3 py-2.5 rounded-full border border-rose-100 text-xs font-bold text-rose-500">削除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function pickPrize() {
+      const r = Math.random() * 100;
+      if (r < 60) return 5;
+      if (r < 70) return 10;
+      if (r < 80) return 20;
+      if (r < 90) return 30;
+      if (r < 95) return 40;
+      return 50;
+    }
+
+    function renderChores() {
+      const p = getActiveProfile();
+      const container = document.getElementById('choresList');
+      const todayKey = getTodayKey();
+      const filtered = state.chores.filter(c => {
+        if (currentChoreFilter === 'all') return true;
+        const cat = c.category || 'chore';
+        return cat === currentChoreFilter;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">項目がありません。「+ 追加」から登録できます。</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(c => {
+        const isLesson = c.category === 'lesson';
+        const icon = isLesson ? '🎒' : '🧹';
+        const badge = isLesson
+          ? '<span class="text-[10px] font-bold bg-sky-50 text-sky-600 px-2 py-0.5 rounded-full">習い事</span>'
+          : '<span class="text-[10px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">お手伝い</span>';
+        const doneToday = (p.history || []).some(h => h.dateKey === todayKey && h.title === `${icon} ${c.name}`);
+        const doneBadge = doneToday
+          ? '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">✅ きょう完了</span>'
+          : '';
+        return `
+        <div class="border border-slate-100 rounded-2xl p-4 bg-white shadow-sm">
+          <div class="flex justify-between items-center mb-3 gap-2">
+            <div class="font-extrabold text-base flex items-center gap-1.5 flex-wrap"><span>${icon}</span>${escapeHtml(c.name)} ${badge} ${doneBadge}</div>
+            <div class="font-extrabold text-rose-600 shrink-0">+${c.points} pt</div>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="completeChore(${c.id})" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-full text-xs shadow-sm active:scale-95 transition">
+              完了 (+${c.points}pt)
+            </button>
+            <button onclick="openChoreModal(${c.id})" class="px-4 py-2.5 rounded-full border border-slate-200 text-xs font-bold text-slate-600">編集</button>
+            <button onclick="deleteChore(${c.id})" class="px-4 py-2.5 rounded-full border border-rose-100 text-xs font-bold text-rose-500">削除</button>
+          </div>
+        </div>
+      `;
+      }).join('');
+    }
+
+    function renderHistory() {
+      const p = getActiveProfile();
+      const container = document.getElementById('historyList');
+      if (p.history.length === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">まだ履歴がありません。お手伝いをがんばってみよう！</div>`;
+        return;
+      }
+      container.innerHTML = p.history.map((h, idx) => `
+        <div class="border border-slate-100 rounded-2xl p-3 bg-slate-50/50">
+          <div class="flex justify-between items-center gap-2">
+            <div class="min-w-0">
+              <div class="text-sm font-extrabold truncate">${escapeHtml(h.title)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(h.date)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="font-extrabold text-sm ${h.delta >= 0 ? 'text-rose-600' : 'text-sky-600'}">
+                ${h.delta >= 0 ? '+' : ''}${h.delta} pt
+              </div>
+              ${isParentMode ? `<button onclick="undoHistoryItem(${idx})" class="bg-white border border-rose-200 text-rose-500 text-[10px] font-bold px-2 py-1 rounded-lg active:scale-95 transition">とりけし</button>` : ''}
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-2">
+            <input type="text" value="${escapeHtml(h.note || '')}" onchange="updateHistoryNote(${idx}, this.value)" placeholder="パパ・ママのひとことメモを追加..." class="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:border-rose-300">
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function undoHistoryItem(idx) {
+      if (!requireParentMode()) return;
+      const p = getActiveProfile();
+      const item = p.history[idx];
+      if (!item) return;
+      pendingUndoIndex = idx;
+      const textEl = document.getElementById('undoHistoryText');
+      const modal = document.getElementById('undoHistoryModal');
+      if (textEl) {
+        textEl.textContent = `「${item.title} (${item.delta >= 0 ? '+' : ''}${item.delta}pt)」をとりけして、ポイントを元に戻しますか？`;
+      }
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeUndoHistoryModal() {
+      pendingUndoIndex = null;
+      const modal = document.getElementById('undoHistoryModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmUndoHistoryItem() {
+      if (pendingUndoIndex === null) return;
+      const p = getActiveProfile();
+      const idx = pendingUndoIndex;
+      const item = p.history[idx];
+      closeUndoHistoryModal();
+      if (!item) return;
+
+      p.points = Math.max(0, p.points - item.delta);
+      const isDraw = String(item.title).includes('スクラッチ') || String(item.title).includes('ミニゲーム');
+      if (item.delta > 0 && !isDraw && p.totalCount > 0) {
+        p.totalCount -= 1;
+      }
+      if (typeof item.ticketDelta === 'number' && item.ticketDelta !== 0) {
+        p.tickets = Math.max(0, p.tickets - item.ticketDelta);
+      }
+      p.history.splice(idx, 1);
+      saveState();
+      renderAll();
+      showCelebrate('↩️', 'とりけしました', `「${item.title}」を元に戻しました。`, '', 'OK');
+    }
+
+    // ==================== ACTIONS ====================
+    function completeChore(id) {
+      // 連打による二重加算を防止（1.5秒クールダウン）
+      const nowMs = Date.now();
+      if (nowMs - lastChoreTapAt < 1500) return;
+      lastChoreTapAt = nowMs;
+
+      const p = getActiveProfile();
+      const chore = state.chores.find(c => c.id === id);
+      if (!chore) return;
+
+      p.points += chore.points;
+      p.totalCount += 1;
+
+      let ticketMsg = '';
+      let ticketDelta = 0;
+      if (p.totalCount % 5 === 0) {
+        p.tickets += 1;
+        ticketDelta = 1;
+        ticketMsg = '🎫 お手伝い5回達成！スクラッチチケットを1枚ゲット！';
+      }
+      const icon = chore.category === 'lesson' ? '🎒' : '🧹';
+      p.history.unshift({
+        title: `${icon} ${chore.name}`,
+        delta: chore.points,
+        ticketDelta: ticketDelta,
+        date: new Date().toLocaleString('ja-JP'),
+        dateKey: getTodayKey(),
+        note: ''
+      });
+
+      saveState();
+      renderAll();
+      playVoice('chore');
+      fireConfetti();
+
+      const praiseList = ['すごいね！ありがとう！', 'さすがだね！バッチリ！', '今日も最高のがんばりだね！'];
+      const msg = chore.message || praiseList[Math.floor(Math.random() * praiseList.length)];
+      showCelebrate('🌟', `${p.name}、${chore.name} (+${chore.points}pt)`, msg, ticketMsg);
+    }
+
+    function redeemReward(id) {
+      const p = getActiveProfile();
+      const reward = state.rewards.find(r => r.id === id);
+      if (!reward || p.points < reward.points) return;
+
+      p.points -= reward.points;
+      p.history.unshift({
+        title: `🎁 ${reward.name}と交換`,
+        delta: -reward.points,
+        date: new Date().toLocaleString('ja-JP'),
+        dateKey: getTodayKey(),
+        note: ''
+      });
+      saveState();
+      renderAll();
+      playChime();
+      fireConfetti();
+      showCelebrate('🎁', `${reward.name}をゲット！`, 'いっぱい頑張ったから、楽しんでね！');
+    }
+
+    function pinReward(id) {
+      const p = getActiveProfile();
+      p.pinnedRewardId = p.pinnedRewardId === id ? null : id;
+      saveState();
+      renderAll();
+    }
+
+    function deleteChore(id) {
+      if (!requireParentMode()) return;
+      state.chores = state.chores.filter(c => c.id !== id);
+      saveState();
+      renderAll();
+    }
+
+    function deleteReward(id) {
+      if (!requireParentMode()) return;
+      state.rewards = state.rewards.filter(r => r.id !== id);
+      state.profiles.forEach(p => {
+        if (p.pinnedRewardId === id) p.pinnedRewardId = null;
+      });
+      saveState();
+      renderAll();
+    }
+
+    function updateHistoryNote(idx, value) {
+      const p = getActiveProfile();
+      if (p.history[idx]) {
+        p.history[idx].note = value;
+        saveState();
+      }
+    }
+
+    function setProfileTheme(theme) {
+      const p = getActiveProfile();
+      p.theme = theme;
+      saveState();
+      renderAll();
+    }
+
+    function triggerPhotoUpload() {
+      const input = document.getElementById('profilePhotoInput');
+      if (input) input.click();
+    }
+
+    function handlePhotoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const size = 160;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+          const p = getActiveProfile();
+          p.photo = canvas.toDataURL('image/jpeg', 0.8);
+          saveState();
+          renderAll();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function initScratchCanvas() {
+      const canvas = document.getElementById('scratchCanvas');
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      const ctx = canvas.getContext('2d');
+      ctx.globalCompositeOperation = 'source-over';
+      const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      grad.addColorStop(0, '#cbd5e1');
+      grad.addColorStop(0.5, '#e2e8f0');
+      grad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 20px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isScratchActive ? 'ここをこすってね！' : '「1枚使う」をおしてね', canvas.width / 2, canvas.height / 2 + 6);
+    }
+
+    function startScratch() {
+      const p = getActiveProfile();
+      if (p.tickets <= 0) {
+        showCelebrate('🎫', 'チケットがないよ', 'お手伝いを5回がんばると1枚もらえるよ！', '', 'OK');
+        return;
+      }
+      p.tickets -= 1;
+      currentScratchPrize = pickPrize();
+      isScratchActive = true;
+      scratchMoves = 0;
+      document.getElementById('scratchPrizeText').textContent = currentScratchPrize;
+      document.getElementById('btnClaimScratch').disabled = true;
+      document.getElementById('btnClaimScratch').classList.add('bg-rose-300');
+      document.getElementById('btnClaimScratch').classList.remove('bg-rose-600');
+      saveState();
+      renderAll();
+      initScratchCanvas();
+    }
+
+    function claimScratch() {
+      const p = getActiveProfile();
+      if (!isScratchActive || currentScratchPrize === null) return;
+      p.points += currentScratchPrize;
+      p.history.unshift({
+        title: `🎫 スクラッチ当たり`,
+        delta: currentScratchPrize,
+        ticketDelta: -1,
+        date: new Date().toLocaleString('ja-JP'),
+        dateKey: getTodayKey(),
+        note: ''
+      });
+      const prize = currentScratchPrize;
+      resetScratchUI();
+      saveState();
+      renderAll();
+      initScratchCanvas();
+
+      if (prize >= 30) {
+        playVoice('jackpot');
+        fireConfetti();
+        showCelebrate('🎊', `大当たり！ +${prize} pt`, 'やったーー！！すごい運だね！');
+      } else {
+        playChime();
+        showCelebrate('🎉', `+${prize} pt ゲット！`, 'コツコツ貯まるね！ナイスチャレンジ！');
+      }
+    }
+
+    // ==================== MINI GAME (ネコちゃんの魚つり) ====================
+    function startMiniGame() {
+      if (isMiniGameRunning) return;
+      const p = getActiveProfile();
+      if (p.tickets <= 0) {
+        showCelebrate('🎫', 'チケットがないよ', 'お手伝いを5回がんばると1枚もらえるよ！', '', 'OK');
+        return;
+      }
+
+      isMiniGameRunning = true;
+      p.tickets -= 1;
+      const prize = pickPrize();
+      const isJackpot = prize >= 30;
+      saveState();
+      renderAll();
+
+      const btn = document.getElementById('btnPlayMiniGame');
+      const stage = document.getElementById('miniGameStage');
+      const badge = document.getElementById('gameStatusBadge');
+      const charEl = document.getElementById('gameCharacter');
+      const subEl = document.getElementById('gameSubText');
+
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+
+      // Step 1: 釣り開始
+      stage.className = 'relative w-full h-44 rounded-2xl overflow-hidden border-4 border-sky-200 bg-gradient-to-b from-sky-100 to-blue-200 flex flex-col items-center justify-center mb-4 transition-all duration-300';
+      badge.textContent = 'しゅっぱーつ！';
+      charEl.textContent = '🐱';
+      charEl.className = 'text-6xl select-none animate-bob';
+      subEl.textContent = '糸をたらして待っているよ…';
+
+      // Step 2: ヒット！（チャンスアップ分岐）
+      setTimeout(() => {
+        charEl.className = 'text-6xl select-none animate-shake';
+        if (isJackpot) {
+          stage.className = 'relative w-full h-44 rounded-2xl overflow-hidden border-4 border-amber-400 bg-gradient-to-b from-amber-100 via-yellow-200 to-orange-200 flex flex-col items-center justify-center mb-4 transition-all duration-300';
+          badge.textContent = '✨ すごいのが来たぞ…！！ ✨';
+          charEl.textContent = '🙀';
+          subEl.textContent = 'キラキラ光ってる！ひっぱれー！';
+        } else {
+          badge.textContent = 'おっ！ピクピクした！';
+          charEl.textContent = '😺';
+          subEl.textContent = 'なにかかかったよ！がんばれー！';
+        }
+        playChime();
+      }, 1200);
+
+      // Step 3: 結果発表！
+      setTimeout(() => {
+        charEl.className = 'text-6xl select-none pop-in';
+        if (isJackpot) {
+          charEl.textContent = '🐋';
+          badge.textContent = '🎊 大当たり！！';
+          subEl.textContent = `でっかい魚をつり上げた！ +${prize} pt`;
+        } else if (prize >= 10) {
+          charEl.textContent = '🐠';
+          badge.textContent = '🎉 あたり！';
+          subEl.textContent = `きれいな魚をゲット！ +${prize} pt`;
+        } else {
+          charEl.textContent = '🐟';
+          badge.textContent = '🎣 ゲット！';
+          subEl.textContent = `かわいい魚がつれたよ！ +${prize} pt`;
+        }
+
+        // ポイント＆履歴反映
+        p.points += prize;
+        p.history.unshift({
+          title: `🎣 ミニゲーム（魚つり）`,
+          delta: prize,
+          ticketDelta: -1,
+          date: new Date().toLocaleString('ja-JP'),
+          dateKey: getTodayKey(),
+          note: ''
+        });
+        saveState();
+        renderAll();
+
+        if (isJackpot) {
+          playVoice('jackpot');
+          fireConfetti();
+          showCelebrate('🎊', `大当たり！ +${prize} pt`, 'でっかい魚をつり上げたよ！やったーー！！');
+        } else {
+          playChime();
+          showCelebrate('🎉', `+${prize} pt ゲット！`, 'ナイスフィッシング！またチャレンジしてね！');
+        }
+
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+        isMiniGameRunning = false;
+      }, 2800);
+    }
+
+    // Canvas Pointer Events
+    const canvasEl = document.getElementById('scratchCanvas');
+    function scratchAt(x, y) {
+      if (!isScratchActive) return;
+      const ctx = canvasEl.getContext('2d');
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.arc(x, y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      scratchMoves += 1;
+      if (scratchMoves >= 6) {
+        const claimBtn = document.getElementById('btnClaimScratch');
+        if (claimBtn && claimBtn.disabled) {
+          claimBtn.disabled = false;
+          claimBtn.classList.remove('bg-rose-300');
+          claimBtn.classList.add('bg-rose-600');
+        }
+      }
+    }
+
+    if (canvasEl) {
+      const getPos = (e) => {
+        const rect = canvasEl.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+      };
+      canvasEl.addEventListener('mousedown', (e) => { isDrawing = true; const p = getPos(e); scratchAt(p.x, p.y); });
+      canvasEl.addEventListener('mousemove', (e) => { if (!isDrawing) return; const p = getPos(e); scratchAt(p.x, p.y); });
+      window.addEventListener('mouseup', () => { isDrawing = false; });
+      canvasEl.addEventListener('touchstart', (e) => { e.preventDefault(); isDrawing = true; const p = getPos(e); scratchAt(p.x, p.y); }, { passive: false });
+      canvasEl.addEventListener('touchmove', (e) => { e.preventDefault(); if (!isDrawing) return; const p = getPos(e); scratchAt(p.x, p.y); }, { passive: false });
+      window.addEventListener('touchend', () => { isDrawing = false; });
+    }
+
+    // Add/Edit Chore & Reward
+    function openChoreModal(id = null) {
+      if (!requireParentMode()) return;
+      editContext = { type: 'chore', id };
+      document.getElementById('editModalTitle').textContent = id ? 'やること・習い事を編集' : 'やること・習い事を追加';
+      const item = id ? state.chores.find(c => c.id === id) : null;
+      const catEl = document.getElementById('editCategoryInput');
+      catEl.classList.remove('hidden');
+      catEl.value = item ? (item.category || 'chore') : (currentChoreFilter === 'lesson' ? 'lesson' : 'chore');
+      document.getElementById('editNameInput').value = item ? item.name : '';
+      document.getElementById('editPointsInput').value = item ? item.points : 10;
+      document.getElementById('editMsgInput').classList.remove('hidden');
+      document.getElementById('editMsgInput').value = item ? (item.message || '') : '';
+      document.getElementById('editModal').classList.remove('hidden');
+      document.getElementById('editModal').classList.add('flex');
+    }
+
+    function openRewardModal(id = null) {
+      if (!requireParentMode()) return;
+      editContext = { type: 'reward', id };
+      document.getElementById('editModalTitle').textContent = id ? 'ご褒美を編集' : 'ご褒美を追加';
+      const item = id ? state.rewards.find(r => r.id === id) : null;
+      document.getElementById('editCategoryInput').classList.add('hidden');
+      document.getElementById('editNameInput').value = item ? item.name : '';
+      document.getElementById('editPointsInput').value = item ? item.points : 100;
+      document.getElementById('editMsgInput').classList.add('hidden');
+      document.getElementById('editModal').classList.remove('hidden');
+      document.getElementById('editModal').classList.add('flex');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.add('hidden');
+      document.getElementById('editModal').classList.remove('flex');
+    }
+
+    function saveEditModal() {
+      const name = document.getElementById('editNameInput').value.trim();
+      const points = parseInt(document.getElementById('editPointsInput').value, 10) || 0;
+      const message = document.getElementById('editMsgInput').value.trim();
+      const category = document.getElementById('editCategoryInput').value;
+      if (!name) return;
+
+      if (editContext.type === 'chore') {
+        if (editContext.id) {
+          const item = state.chores.find(c => c.id === editContext.id);
+          if (item) Object.assign(item, { name, points, message, category });
+        } else {
+          state.chores.push({ id: Date.now(), name, points, message, category });
+        }
+      } else {
+        if (editContext.id) {
+          const item = state.rewards.find(r => r.id === editContext.id);
+          if (item) Object.assign(item, { name, points });
+        } else {
+          state.rewards.push({ id: Date.now(), name, points });
+        }
+      }
+      saveState();
+      renderAll();
+      closeEditModal();
+    }
+
+    // ==================== CELEBRATE MODAL & CONFETTI ====================
+    function showCelebrate(emoji, title, message, sub = '', btnText = 'やったー！') {
+      document.getElementById('celebrateEmoji').textContent = emoji;
+      document.getElementById('celebrateTitle').textContent = title;
+      document.getElementById('celebrateMessage').textContent = message;
+      const subEl = document.getElementById('celebrateSub');
+      if (sub) {
+        subEl.textContent = sub;
+        subEl.classList.remove('hidden');
+      } else {
+        subEl.classList.add('hidden');
+      }
+      const btnEl = document.getElementById('celebrateBtn');
+      if (btnEl) btnEl.textContent = btnText;
+      const modal = document.getElementById('celebrateModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCelebrateModal() {
+      const modal = document.getElementById('celebrateModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function fireConfetti() {
+      const colors = ['#f43f5e', '#fbbf24', '#34d399', '#60a5fa', '#a78bfa'];
+      for (let i = 0; i < 36; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti';
+        el.style.left = Math.random() * 100 + 'vw';
+        el.style.backgroundColor = colors[i % colors.length];
+        el.style.animationDuration = (1.8 + Math.random() * 1.4) + 's';
+        el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+      }
+    }
+
+    // モーダルの背景タップで閉じる
+    ['celebrateModal', 'editModal', 'parentLockModal', 'profileModal', 'deleteProfileModal', 'undoHistoryModal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', (e) => {
+          if (e.target === el) {
+            if (id === 'undoHistoryModal') pendingUndoIndex = null;
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+          }
+        });
+      }
+    });
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `otetsudai_backup_${getTodayKey()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function triggerImportBackup() {
+      if (!requireParentMode()) return;
+      const input = document.getElementById('importBackupInput');
+      if (input) input.click();
+    }
+
+    function importBackup(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+            state = { ...DEFAULT_STATE, ...parsed };
+            saveState();
+            renderAll();
+            showCelebrate('✅', '復元しました！', 'バックアップデータから元どおりになりました。', '', 'OK');
+          } else {
+            showCelebrate('⚠️', '読み込み失敗', '正しいバックアップファイルを選んでくださいね。', '', 'OK');
+          }
+        } catch (err) {
+          showCelebrate('⚠️', '読み込み失敗', 'ファイルの形式を確認してください。', '', 'OK');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // 画面リサイズ時にスクラッチキャンバスを調整
+    window.addEventListener('resize', () => {
+      if (currentTab === 'scratch' && currentDrawMode === 'scratch') {
+        initScratchCanvas();
+      }
+    });
+
+    // Initialize
+    window.onload = function () {
+      renderAll();
+    };
+  </script>
+</body>
+</html>
