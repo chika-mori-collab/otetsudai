@@ -9,6 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="お手伝い">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#f43f5e">
+  <!-- ホーム画面用アプリアイコン（PNG） -->
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon.png">
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts (Rounded Mplus for friendly kids-app feel) -->
@@ -132,17 +135,22 @@
                 <span id="walletOwnerDisplay" class="text-lg font-extrabold truncate">おねえちゃんのウォレット</span>
                 <span class="text-xs opacity-80">✏️</span>
               </button>
+              <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                <span id="homeRankBadge" class="bg-white/25 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">🌱 みならい</span>
+                <span id="homeStreakBadge" class="bg-amber-400/90 text-amber-950 text-[10px] font-extrabold px-2 py-0.5 rounded-full hidden">🔥 1日れんぞく</span>
+              </div>
               <div class="text-xs font-bold text-white/85 mt-0.5">
                 累計 <span id="homeTotalCount">0</span> 回がんばったよ
               </div>
               <!-- テーマカラー切り替えドット -->
-              <div class="flex items-center gap-1.5 mt-2">
+              <div class="flex items-center gap-1.5 mt-2 flex-wrap">
                 <button onclick="setProfileTheme('pink')" title="ピンク" class="w-5 h-5 rounded-full bg-rose-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
                 <button onclick="setProfileTheme('blue')" title="ブルー" class="w-5 h-5 rounded-full bg-blue-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
                 <button onclick="setProfileTheme('mint')" title="ミント" class="w-5 h-5 rounded-full bg-emerald-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
                 <button onclick="setProfileTheme('orange')" title="オレンジ" class="w-5 h-5 rounded-full bg-amber-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
                 <button onclick="setProfileTheme('purple')" title="パープル" class="w-5 h-5 rounded-full bg-violet-400 border-2 border-white/80 shadow-sm active:scale-90 transition"></button>
-                <button onclick="deleteActiveProfile()" title="プロフィールを削除" class="ml-1 bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold px-2 py-0.5 rounded-full transition">🗑️ 削除</button>
+                <button onclick="resetActiveProfile()" title="ポイントと履歴を0にリセット" class="ml-1 bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold px-2 py-0.5 rounded-full transition">🔄 リセット</button>
+                <button onclick="deleteActiveProfile()" title="プロフィールを削除" class="bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold px-2 py-0.5 rounded-full transition">🗑️ 削除</button>
               </div>
             </div>
           </div>
@@ -189,6 +197,21 @@
         </button>
       </div>
 
+      <!-- Daily Quest Card (きょうのクエスト3つ) -->
+      <div id="dailyQuestCard" class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">⚔️</span>
+            <span class="font-extrabold text-sm text-slate-800">きょうのクエスト</span>
+          </div>
+          <span id="dailyQuestStatus" class="text-[11px] font-extrabold bg-rose-50 text-rose-600 px-2.5 py-0.5 rounded-full">0 / 3</span>
+        </div>
+        <div id="dailyQuestList" class="space-y-1.5"></div>
+        <div class="text-[11px] font-bold text-amber-700 bg-amber-50 rounded-xl px-3 py-1.5 text-center" id="dailyQuestBonusMsg">
+          3つ全部おわったら +10 pt ボーナス！
+        </div>
+      </div>
+
       <!-- Scratch Ticket Status -->
       <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex items-center justify-between cursor-pointer active:scale-[0.99] transition" onclick="switchTab('scratch')">
         <div class="flex items-center gap-3">
@@ -224,6 +247,19 @@
           <button onclick="openChoreModal()" class="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-1.5 rounded-full">+ 追加</button>
         </div>
         <p class="text-xs text-slate-500 mb-3">「完了」でポイント加算＆累計カウント。パパ・ママの褒めボイスが鳴るよ！</p>
+        <!-- おやチェック（承認制）トグル -->
+        <div class="mb-3 bg-indigo-50/70 border border-indigo-100 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-indigo-900">🛡️ おやチェック（承認制）</div>
+            <div class="text-[10px] text-indigo-700/80">ONにすると「確認まち」になり、おやモードでOKするとptが入ります</div>
+          </div>
+          <button id="approvalToggleBtn" onclick="toggleApprovalMode()" class="shrink-0 text-xs font-extrabold px-3 py-1.5 rounded-full bg-slate-200 text-slate-600 active:scale-95 transition">OFF</button>
+        </div>
+        <!-- 確認まちリスト（承認制ONのときに表示） -->
+        <div id="pendingApprovalsBox" class="hidden mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-extrabold text-amber-800">⏳ パパ・ママの確認まち</div>
+          <div id="pendingApprovalsList" class="space-y-2"></div>
+        </div>
         <!-- カテゴリ絞り込みボタン -->
         <div id="choreCategoryFilter" class="flex gap-2 mb-4 overflow-x-auto pb-1">
           <button onclick="setChoreFilter('all')" data-cat="all" class="cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-800 text-white transition">すべて</button>
@@ -395,6 +431,24 @@
         <div id="stampCalendarGrid" class="grid grid-cols-7 gap-1"></div>
       </div>
 
+      <!-- Weekly Summary Card (今週のおまとめ) -->
+      <div class="bg-gradient-to-br from-rose-50 to-amber-50 rounded-3xl p-5 border border-rose-100 shadow-sm">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="text-xl">📊</span>
+          <h2 class="text-lg font-extrabold text-slate-800">今週のおまとめ</h2>
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-center">
+          <div class="bg-white/90 rounded-2xl p-3 border border-rose-100">
+            <div class="text-[10px] font-bold text-slate-500">がんばった回数</div>
+            <div class="text-2xl font-extrabold text-rose-600 mt-0.5"><span id="weeklyCount">0</span> <span class="text-xs">回</span></div>
+          </div>
+          <div class="bg-white/90 rounded-2xl p-3 border border-amber-100">
+            <div class="text-[10px] font-bold text-slate-500">もらったポイント</div>
+            <div class="text-2xl font-extrabold text-amber-600 mt-0.5">+<span id="weeklyPoints">0</span> <span class="text-xs">pt</span></div>
+          </div>
+        </div>
+      </div>
+
       <!-- History List -->
       <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
         <h2 class="text-lg font-extrabold mb-3">🕒 履歴（がんばりノート）</h2>
@@ -514,11 +568,24 @@
     </div>
   </div>
 
+  <!-- ==================== RESET PROFILE CONFIRM MODAL ==================== -->
+  <div id="resetProfileModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-xs w-full shadow-2xl text-center pop-in">
+      <div class="text-4xl mb-1">🔄</div>
+      <h3 class="text-lg font-extrabold text-slate-800 mb-1">データを0にリセット</h3>
+      <p id="resetProfileText" class="text-xs text-slate-600 mb-4 leading-relaxed"></p>
+      <div class="flex gap-2">
+        <button onclick="closeResetProfileModal()" class="flex-1 bg-slate-100 text-slate-600 font-bold py-2.5 rounded-xl text-sm">キャンセル</button>
+        <button onclick="confirmResetActiveProfile()" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm active:scale-95 transition">リセットする</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // ==================== STATE & DEFAULT DATA ====================
     const STORAGE_KEY = 'otetsudai_wallet_v3';
     const DEFAULT_PROFILES = [
-      { id: 'p1', name: 'おねえちゃん', emoji: '👧', theme: 'pink', points: 215, totalCount: 0, tickets: 1, pinnedRewardId: 4, history: [] },
+      { id: 'p1', name: 'おねえちゃん', emoji: '👧', theme: 'pink', points: 0, totalCount: 0, tickets: 0, pinnedRewardId: 4, history: [] },
       { id: 'p2', name: 'おとうと', emoji: '👦', theme: 'blue', points: 0, totalCount: 0, tickets: 0, pinnedRewardId: null, history: [] }
     ];
     const DEFAULT_STATE = {
@@ -543,8 +610,149 @@
       voices: {
         chore: null,
         jackpot: null
-      }
+      },
+      requireApproval: false,
+      pendingApprovals: []
     };
+
+    function getRankInfo(totalCount) {
+      if (totalCount >= 50) return { label: '👑 でんせつのヒーロー', next: null };
+      if (totalCount >= 30) return { label: '🦸 スーパーヒーロー', next: 50 - totalCount };
+      if (totalCount >= 15) return { label: '🏆 おうちマスター', next: 30 - totalCount };
+      if (totalCount >= 5) return { label: '⭐ がんばりや', next: 15 - totalCount };
+      return { label: '🌱 お手伝いみならい', next: 5 - totalCount };
+    }
+
+    function getStreakDays(profile) {
+      const days = new Set();
+      (profile.history || []).forEach(h => {
+        if (h.delta <= 0) return;
+        const isDraw = String(h.title).includes('スクラッチ') || String(h.title).includes('ミニゲーム');
+        if (isDraw) return;
+        if (h.dateKey) days.add(h.dateKey);
+      });
+      if (days.size === 0) return 0;
+
+      const d = new Date();
+      const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      let streak = 0;
+      if (!days.has(fmt(d))) {
+        d.setDate(d.getDate() - 1);
+      }
+      while (days.has(fmt(d))) {
+        streak += 1;
+        d.setDate(d.getDate() - 1);
+      }
+      return streak;
+    }
+
+    function getDailyQuests(profile) {
+      const todayKey = getTodayKey();
+      const chores = state.chores || [];
+      if (chores.length === 0) return [];
+      const seed = (todayKey + profile.id).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const count = Math.min(3, chores.length);
+      const picked = [];
+      let idx = seed % chores.length;
+      const used = new Set();
+      while (picked.length < count && used.size < chores.length) {
+        const c = chores[idx % chores.length];
+        if (!used.has(c.id)) {
+          used.add(c.id);
+          picked.push(c);
+        }
+        idx += 1;
+      }
+      return picked;
+    }
+
+    function toggleApprovalMode() {
+      if (!requireParentMode()) return;
+      state.requireApproval = !state.requireApproval;
+      saveState();
+      renderAll();
+    }
+
+    function approvePending(pendingId) {
+      if (!requireParentMode()) return;
+      const idx = (state.pendingApprovals || []).findIndex(x => x.id === pendingId);
+      if (idx === -1) return;
+      const req = state.pendingApprovals[idx];
+      state.pendingApprovals.splice(idx, 1);
+
+      const p = state.profiles.find(x => x.id === req.profileId);
+      const chore = state.chores.find(c => c.id === req.choreId);
+      if (p && chore) {
+        grantChoreCompletion(p, chore);
+      } else {
+        saveState();
+        renderAll();
+      }
+    }
+
+    function rejectPending(pendingId) {
+      if (!requireParentMode()) return;
+      state.pendingApprovals = (state.pendingApprovals || []).filter(x => x.id !== pendingId);
+      saveState();
+      renderAll();
+    }
+
+    function grantChoreCompletion(p, chore) {
+      const todayKey = getTodayKey();
+      const questsBefore = getDailyQuests(p);
+      const icon = chore.category === 'lesson' ? '🎒' : '🧹';
+      const titleText = `${icon} ${chore.name}`;
+
+      p.points += chore.points;
+      p.totalCount += 1;
+
+      let ticketMsg = '';
+      let ticketDelta = 0;
+      if (p.totalCount % 5 === 0) {
+        p.tickets += 1;
+        ticketDelta = 1;
+        ticketMsg = '🎫 お手伝い5回達成！スクラッチチケットを1枚ゲット！';
+      }
+      p.history.unshift({
+        title: titleText,
+        delta: chore.points,
+        ticketDelta: ticketDelta,
+        date: new Date().toLocaleString('ja-JP'),
+        dateKey: todayKey,
+        note: ''
+      });
+
+      // きょうのクエスト全クリボーナス判定
+      const bonusTitle = '⚔️ きょうのクエスト全クリボーナス';
+      const alreadyClaimedBonus = (p.history || []).some(h => h.dateKey === todayKey && h.title === bonusTitle);
+      if (questsBefore.length === 3 && !alreadyClaimedBonus) {
+        const allDone = questsBefore.every(q => {
+          const qi = q.category === 'lesson' ? '🎒' : '🧹';
+          return (p.history || []).some(h => h.dateKey === todayKey && h.title === `${qi} ${q.name}`);
+        });
+        if (allDone) {
+          p.points += 10;
+          p.history.unshift({
+            title: bonusTitle,
+            delta: 10,
+            ticketDelta: 0,
+            date: new Date().toLocaleString('ja-JP'),
+            dateKey: todayKey,
+            note: ''
+          });
+          ticketMsg = (ticketMsg ? ticketMsg + '\n' : '') + '⚔️ きょうのクエスト3つ達成！+10 pt ボーナス！';
+        }
+      }
+
+      saveState();
+      renderAll();
+      playVoice('chore');
+      fireConfetti();
+
+      const praiseList = ['すごいね！ありがとう！', 'さすがだね！バッチリ！', '今日も最高のがんばりだね！'];
+      const msg = chore.message || praiseList[Math.floor(Math.random() * praiseList.length)];
+      showCelebrate('🌟', `${p.name}、${chore.name} (+${chore.points}pt)`, msg, ticketMsg);
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -608,14 +816,14 @@
     let audioChunks = [];
     let recordingType = null;
     let recordingTimer = null;
-    let editContext = null; // { type: 'chore'|'reward', id: number|null }
+    let editContext = null;
     let currentChoreFilter = 'all';
     let currentDrawMode = 'scratch';
     let isMiniGameRunning = false;
     let isParentMode = false;
     let lastChoreTapAt = 0;
     let parentQuizAnswer = 0;
-    let profileModalMode = 'add'; // 'add' | 'edit'
+    let profileModalMode = 'add';
     let pendingUndoIndex = null;
     let scratchMoves = 0;
 
@@ -789,7 +997,6 @@
         btn.classList.remove('bg-rose-500');
         btn.classList.add('animate-pulse', 'bg-slate-800');
 
-        // 容量オーバー防止のため最大10秒で自動停止
         recordingTimer = setTimeout(() => {
           if (mediaRecorder && mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
@@ -839,7 +1046,6 @@
       }
     }
 
-    // 横スワイプでタブ切り替え（スクラッチ中や横スクロールバー・入力欄は除外）
     let swipeStartX = 0;
     let swipeStartY = 0;
     let swipeIgnored = false;
@@ -1024,6 +1230,7 @@
     function confirmDeleteActiveProfile() {
       const p = getActiveProfile();
       state.profiles = state.profiles.filter(x => x.id !== p.id);
+      state.pendingApprovals = (state.pendingApprovals || []).filter(x => x.profileId !== p.id);
       state.activeProfileId = state.profiles[0].id;
       saveState();
       renderAll();
@@ -1031,12 +1238,45 @@
       showCelebrate('🗑️', '削除しました', `「${p.name}」のプロフィールを削除しました。`, '', 'OK');
     }
 
+    function resetActiveProfile() {
+      if (!requireParentMode()) return;
+      const p = getActiveProfile();
+      const textEl = document.getElementById('resetProfileText');
+      const modal = document.getElementById('resetProfileModal');
+      if (textEl) textEl.textContent = `「${p.name}」のポイント・チケット・累計回数・履歴をすべて 0 に戻しますか？この操作は元に戻せません。`;
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeResetProfileModal() {
+      const modal = document.getElementById('resetProfileModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmResetActiveProfile() {
+      const p = getActiveProfile();
+      p.points = 0;
+      p.totalCount = 0;
+      p.tickets = 0;
+      p.history = [];
+      state.pendingApprovals = (state.pendingApprovals || []).filter(x => x.profileId !== p.id);
+      resetScratchUI();
+      saveState();
+      renderAll();
+      closeResetProfileModal();
+      showCelebrate('🔄', 'リセットしました', `「${p.name}」のデータを 0 に戻しました。`, '', 'OK');
+    }
+
     function renderAll() {
       const p = getActiveProfile();
       renderProfiles();
       renderParentModeUI();
 
-      // ウォレットカードの色・名前・写真・残高を反映
       const walletCard = document.getElementById('walletCard');
       if (walletCard) {
         const theme = p.theme || 'pink';
@@ -1052,12 +1292,11 @@
       document.getElementById('homeTickets').textContent = p.tickets;
       document.getElementById('scratchTicketCount').textContent = p.tickets;
 
-      // きょうのがんばり回数を集計
       const todayKey = getTodayKey();
       const todayLocale = new Date().toLocaleDateString('ja-JP');
       const todayCount = (p.history || []).filter(h => {
         if (h.delta <= 0) return false;
-        const isDraw = String(h.title).includes('スクラッチ') || String(h.title).includes('ミニゲーム');
+        const isDraw = String(h.title).includes('スクラッチ') || String(h.title).includes('ミニゲーム') || String(h.title).includes('ボーナス');
         if (isDraw) return false;
         if (h.dateKey) return h.dateKey === todayKey;
         return h.date && h.date.startsWith(todayLocale);
@@ -1065,13 +1304,97 @@
       const todayEl = document.getElementById('homeTodayCount');
       if (todayEl) todayEl.textContent = todayCount;
 
-      // 次のスクラッチまでの進捗
+      const rank = getRankInfo(p.totalCount);
+      const rankEl = document.getElementById('homeRankBadge');
+      if (rankEl) rankEl.textContent = rank.label;
+      const streak = getStreakDays(p);
+      const streakEl = document.getElementById('homeStreakBadge');
+      if (streakEl) {
+        if (streak > 0) {
+          streakEl.textContent = `🔥 ${streak}日れんぞく`;
+          streakEl.classList.remove('hidden');
+        } else {
+          streakEl.classList.add('hidden');
+        }
+      }
+
+      const quests = getDailyQuests(p);
+      const questListEl = document.getElementById('dailyQuestList');
+      const questStatusEl = document.getElementById('dailyQuestStatus');
+      const questBonusEl = document.getElementById('dailyQuestBonusMsg');
+      if (questListEl && questStatusEl && questBonusEl) {
+        let doneCount = 0;
+        questListEl.innerHTML = quests.map(q => {
+          const qi = q.category === 'lesson' ? '🎒' : '🧹';
+          const isDone = (p.history || []).some(h => h.dateKey === todayKey && h.title === `${qi} ${q.name}`);
+          if (isDone) doneCount += 1;
+          return `
+            <div class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold ${isDone ? 'bg-emerald-50 text-emerald-700 line-through' : 'bg-slate-50 text-slate-700'}">
+              <span>${isDone ? '✅' : '⬜'} ${qi} ${escapeHtml(q.name)}</span>
+              <span class="text-rose-600">+${q.points} pt</span>
+            </div>
+          `;
+        }).join('');
+        questStatusEl.textContent = `${doneCount} / ${quests.length}`;
+        const bonusClaimed = (p.history || []).some(h => h.dateKey === todayKey && h.title === '⚔️ きょうのクエスト全クリボーナス');
+        if (bonusClaimed) {
+          questBonusEl.textContent = '🎉 今日のクエスト達成！+10 pt ボーナスゲット済み！';
+        } else {
+          questBonusEl.textContent = quests.length === 3 ? '3つ全部おわったら +10 pt ボーナス！' : 'やること一覧からチャレンジしよう！';
+        }
+      }
+
+      const nowMs = new Date().setHours(23, 59, 59, 999);
+      const weekAgoMs = nowMs - 7 * 24 * 60 * 60 * 1000;
+      let wCount = 0;
+      let wPoints = 0;
+      (p.history || []).forEach(h => {
+        if (h.delta <= 0) return;
+        const dt = h.dateKey ? new Date(h.dateKey + 'T12:00:00').getTime() : 0;
+        if (dt >= weekAgoMs && dt <= nowMs) {
+          const isDraw = String(h.title).includes('スクラッチ') || String(h.title).includes('ミニゲーム') || String(h.title).includes('ボーナス');
+          if (!isDraw) wCount += 1;
+          wPoints += h.delta;
+        }
+      });
+      const wcEl = document.getElementById('weeklyCount');
+      const wpEl = document.getElementById('weeklyPoints');
+      if (wcEl) wcEl.textContent = wCount;
+      if (wpEl) wpEl.textContent = wPoints;
+
+      const approvalBtn = document.getElementById('approvalToggleBtn');
+      if (approvalBtn) {
+        const on = !!state.requireApproval;
+        approvalBtn.textContent = on ? 'ON' : 'OFF';
+        approvalBtn.className = on
+          ? 'shrink-0 text-xs font-extrabold px-3 py-1.5 rounded-full bg-indigo-600 text-white active:scale-95 transition'
+          : 'shrink-0 text-xs font-extrabold px-3 py-1.5 rounded-full bg-slate-200 text-slate-600 active:scale-95 transition';
+      }
+      const pendingBox = document.getElementById('pendingApprovalsBox');
+      const pendingListEl = document.getElementById('pendingApprovalsList');
+      const pendings = (state.pendingApprovals || []).filter(x => x.profileId === p.id);
+      if (pendingBox && pendingListEl) {
+        if (pendings.length > 0) {
+          pendingBox.classList.remove('hidden');
+          pendingListEl.innerHTML = pendings.map(req => `
+            <div class="bg-white rounded-xl p-2.5 flex items-center justify-between gap-2 border border-amber-100">
+              <div class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(req.title)} (+${req.points}pt)</div>
+              <div class="flex gap-1.5 shrink-0">
+                <button onclick="approvePending('${escapeHtml(req.id)}')" class="bg-emerald-600 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg">OK</button>
+                <button onclick="rejectPending('${escapeHtml(req.id)}')" class="bg-slate-200 text-slate-600 text-[10px] font-bold px-2 py-1 rounded-lg">却下</button>
+              </div>
+            </div>
+          `).join('');
+        } else {
+          pendingBox.classList.add('hidden');
+        }
+      }
+
       const rem = 5 - (p.totalCount % 5);
       const progressPct = ((p.totalCount % 5) / 5) * 100;
       document.getElementById('homeNextScratch').textContent = rem;
       document.getElementById('homeScratchBar').style.width = `${progressPct}%`;
 
-      // ピン留め中の目標
       const pinned = state.rewards.find(r => r.id === p.pinnedRewardId);
       if (pinned) {
         document.getElementById('pinnedGoalTitle').textContent = pinned.name;
@@ -1203,9 +1526,12 @@
           ? '<span class="text-[10px] font-bold bg-sky-50 text-sky-600 px-2 py-0.5 rounded-full">習い事</span>'
           : '<span class="text-[10px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">お手伝い</span>';
         const doneToday = (p.history || []).some(h => h.dateKey === todayKey && h.title === `${icon} ${c.name}`);
+        const pendingToday = (state.pendingApprovals || []).some(req => req.profileId === p.id && req.choreId === c.id);
         const doneBadge = doneToday
           ? '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">✅ きょう完了</span>'
-          : '';
+          : pendingToday
+            ? '<span class="text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">⏳ 確認まち</span>'
+            : '';
         return `
         <div class="border border-slate-100 rounded-2xl p-4 bg-white shadow-sm">
           <div class="flex justify-between items-center mb-3 gap-2">
@@ -1213,8 +1539,10 @@
             <div class="font-extrabold text-rose-600 shrink-0">+${c.points} pt</div>
           </div>
           <div class="flex gap-2">
-            <button onclick="completeChore(${c.id})" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-full text-xs shadow-sm active:scale-95 transition">
-              完了 (+${c.points}pt)
+            <button onclick="completeChore(${c.id})" ${pendingToday ? 'disabled' : ''} class="flex-1 font-bold py-2.5 rounded-full text-xs shadow-sm transition ${
+              pendingToday ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95'
+            }">
+              ${pendingToday ? '確認まち中' : `完了 (+${c.points}pt)`}
             </button>
             <button onclick="openChoreModal(${c.id})" class="px-4 py-2.5 rounded-full border border-slate-200 text-xs font-bold text-slate-600">編集</button>
             <button onclick="deleteChore(${c.id})" class="px-4 py-2.5 rounded-full border border-rose-100 text-xs font-bold text-rose-500">削除</button>
@@ -1287,7 +1615,7 @@
       if (!item) return;
 
       p.points = Math.max(0, p.points - item.delta);
-      const isDraw = String(item.title).includes('スクラッチ') || String(item.title).includes('ミニゲーム');
+      const isDraw = String(item.title).includes('スクラッチ') || String(item.title).includes('ミニゲーム') || String(item.title).includes('ボーナス');
       if (item.delta > 0 && !isDraw && p.totalCount > 0) {
         p.totalCount -= 1;
       }
@@ -1302,7 +1630,6 @@
 
     // ==================== ACTIONS ====================
     function completeChore(id) {
-      // 連打による二重加算を防止（1.5秒クールダウン）
       const nowMs = Date.now();
       if (nowMs - lastChoreTapAt < 1500) return;
       lastChoreTapAt = nowMs;
@@ -1311,34 +1638,28 @@
       const chore = state.chores.find(c => c.id === id);
       if (!chore) return;
 
-      p.points += chore.points;
-      p.totalCount += 1;
-
-      let ticketMsg = '';
-      let ticketDelta = 0;
-      if (p.totalCount % 5 === 0) {
-        p.tickets += 1;
-        ticketDelta = 1;
-        ticketMsg = '🎫 お手伝い5回達成！スクラッチチケットを1枚ゲット！';
+      if (state.requireApproval && !isParentMode) {
+        if (!Array.isArray(state.pendingApprovals)) state.pendingApprovals = [];
+        const exists = state.pendingApprovals.some(req => req.profileId === p.id && req.choreId === chore.id);
+        if (exists) {
+          showCelebrate('⏳', '確認まち中です', 'すでにパパ・ママへ送ってあるよ！', '', 'OK');
+          return;
+        }
+        const icon = chore.category === 'lesson' ? '🎒' : '🧹';
+        state.pendingApprovals.push({
+          id: 'req_' + Date.now(),
+          profileId: p.id,
+          choreId: chore.id,
+          title: `${icon} ${chore.name}`,
+          points: chore.points
+        });
+        saveState();
+        renderAll();
+        showCelebrate('⏳', '確認まちに送ったよ！', 'おうちの人に「おやモード」でOKしてもらおうね！', '', 'OK');
+        return;
       }
-      const icon = chore.category === 'lesson' ? '🎒' : '🧹';
-      p.history.unshift({
-        title: `${icon} ${chore.name}`,
-        delta: chore.points,
-        ticketDelta: ticketDelta,
-        date: new Date().toLocaleString('ja-JP'),
-        dateKey: getTodayKey(),
-        note: ''
-      });
 
-      saveState();
-      renderAll();
-      playVoice('chore');
-      fireConfetti();
-
-      const praiseList = ['すごいね！ありがとう！', 'さすがだね！バッチリ！', '今日も最高のがんばりだね！'];
-      const msg = chore.message || praiseList[Math.floor(Math.random() * praiseList.length)];
-      showCelebrate('🌟', `${p.name}、${chore.name} (+${chore.points}pt)`, msg, ticketMsg);
+      grantChoreCompletion(p, chore);
     }
 
     function redeemReward(id) {
@@ -1371,6 +1692,7 @@
     function deleteChore(id) {
       if (!requireParentMode()) return;
       state.chores = state.chores.filter(c => c.id !== id);
+      state.pendingApprovals = (state.pendingApprovals || []).filter(req => req.choreId !== id);
       saveState();
       renderAll();
     }
@@ -1529,14 +1851,12 @@
       btn.disabled = true;
       btn.classList.add('opacity-60');
 
-      // Step 1: 釣り開始
       stage.className = 'relative w-full h-44 rounded-2xl overflow-hidden border-4 border-sky-200 bg-gradient-to-b from-sky-100 to-blue-200 flex flex-col items-center justify-center mb-4 transition-all duration-300';
       badge.textContent = 'しゅっぱーつ！';
       charEl.textContent = '🐱';
       charEl.className = 'text-6xl select-none animate-bob';
       subEl.textContent = '糸をたらして待っているよ…';
 
-      // Step 2: ヒット！（チャンスアップ分岐）
       setTimeout(() => {
         charEl.className = 'text-6xl select-none animate-shake';
         if (isJackpot) {
@@ -1552,7 +1872,6 @@
         playChime();
       }, 1200);
 
-      // Step 3: 結果発表！
       setTimeout(() => {
         charEl.className = 'text-6xl select-none pop-in';
         if (isJackpot) {
@@ -1569,7 +1888,6 @@
           subEl.textContent = `かわいい魚がつれたよ！ +${prize} pt`;
         }
 
-        // ポイント＆履歴反映
         p.points += prize;
         p.history.unshift({
           title: `🎣 ミニゲーム（魚つり）`,
@@ -1597,7 +1915,6 @@
       }, 2800);
     }
 
-    // Canvas Pointer Events
     const canvasEl = document.getElementById('scratchCanvas');
     function scratchAt(x, y) {
       if (!isScratchActive) return;
@@ -1632,7 +1949,6 @@
       window.addEventListener('touchend', () => { isDrawing = false; });
     }
 
-    // Add/Edit Chore & Reward
     function openChoreModal(id = null) {
       if (!requireParentMode()) return;
       editContext = { type: 'chore', id };
@@ -1694,7 +2010,6 @@
       closeEditModal();
     }
 
-    // ==================== CELEBRATE MODAL & CONFETTI ====================
     function showCelebrate(emoji, title, message, sub = '', btnText = 'やったー！') {
       document.getElementById('celebrateEmoji').textContent = emoji;
       document.getElementById('celebrateTitle').textContent = title;
@@ -1733,8 +2048,7 @@
       }
     }
 
-    // モーダルの背景タップで閉じる
-    ['celebrateModal', 'editModal', 'parentLockModal', 'profileModal', 'deleteProfileModal', 'undoHistoryModal'].forEach(id => {
+    ['celebrateModal', 'editModal', 'parentLockModal', 'profileModal', 'deleteProfileModal', 'undoHistoryModal', 'resetProfileModal'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('click', (e) => {
@@ -1771,7 +2085,11 @@
         try {
           const parsed = JSON.parse(e.target.result);
           if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
-            state = { ...DEFAULT_STATE, ...parsed };
+            state = {
+              ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+              ...parsed,
+              voices: { ...DEFAULT_STATE.voices, ...(parsed.voices || {}) }
+            };
             saveState();
             renderAll();
             showCelebrate('✅', '復元しました！', 'バックアップデータから元どおりになりました。', '', 'OK');
@@ -1786,14 +2104,12 @@
       event.target.value = '';
     }
 
-    // 画面リサイズ時にスクラッチキャンバスを調整
     window.addEventListener('resize', () => {
       if (currentTab === 'scratch' && currentDrawMode === 'scratch') {
         initScratchCanvas();
       }
     });
 
-    // Initialize
     window.onload = function () {
       renderAll();
     };
